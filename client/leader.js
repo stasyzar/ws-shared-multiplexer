@@ -10,6 +10,7 @@ export function initLeaderMode(onMessageCallback, onStatusCallback = null) {
 
     let isLeader = false;
     let socket = null;
+    let lastSeq = 0;
 
     if (typeof onStatusCallback === 'function') {
         onStatusCallback({ type: 'ROLE_CHANGE', role: 'FOLLOWER', isLeader: false });
@@ -26,6 +27,9 @@ export function initLeaderMode(onMessageCallback, onStatusCallback = null) {
 
         if (!isLeader) {
             if (msg.type === 'SERVER_MESSAGE') {
+                if (msg.seq && msg.seq > lastSeq) {
+                    lastSeq = msg.seq;
+                }
                 onMessageCallback(msg.payload);
             } else if (msg.type === 'STATUS_UPDATE') {
                 if (typeof onStatusCallback === 'function') {
@@ -53,11 +57,32 @@ export function initLeaderMode(onMessageCallback, onStatusCallback = null) {
             };
             if (typeof onStatusCallback === 'function') onStatusCallback(statusMsg);
             channel.postMessage(statusMsg);
+
+            if (lastSeq > 0) {
+                socket.send(JSON.stringify({ type: 'SYNC', lastSeq }));
+            }
         };
 
         socket.onmessage = (event) => {
-            onMessageCallback(event.data);
-            channel.postMessage({ type: 'SERVER_MESSAGE', payload: event.data });
+            let text = event.data;
+            let seqNum = null;
+            try {
+                const msg = JSON.parse(event.data);
+                if (msg.type === 'SYNC_RESET') {
+                    lastSeq = 0;
+                    return;
+                }
+                if (msg.type === 'DATA') {
+                    if (msg.seq <= lastSeq) return;
+                    lastSeq = msg.seq;
+                    seqNum = msg.seq;
+                    text = `[#${msg.seq}] ${msg.payload}`;
+                }
+            } catch {
+            }
+            onMessageCallback(text);
+            channel.postMessage({ type: 'SERVER_MESSAGE', payload: text, seq: seqNum });
+
         };
 
         socket.onclose = () => {

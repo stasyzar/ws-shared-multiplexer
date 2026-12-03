@@ -23,6 +23,8 @@ export class WebSocketMultiplexer {
 
         this.isPaused = false;
 
+        this.lastSeq = 0;
+
         this.broadcastChannel = new BroadcastChannel('ws-multiplexer-channel');
     }
 
@@ -103,10 +105,32 @@ export class WebSocketMultiplexer {
                 this.reconnectAttempts = 0;
                 console.log('[Multiplexer] Physical WebSocket connected to server.');
                 this.broadcastStatus();
+                if (this.lastSeq > 0) {
+                    console.log(`[Multiplexer] Requesting missed messages after seq=${this.lastSeq}...`);
+                    this.socket.send(JSON.stringify({ type: 'SYNC', lastSeq: this.lastSeq }));
+                }
                 this.flushQueue();
             };
 
             this.socket.onmessage = (event) => {
+                try {
+                    const msg = JSON.parse(event.data);
+                    if (msg.type === 'SYNC_RESET') {
+                        this.lastSeq = 0;
+                        return;
+                    }
+                    if (msg.type === 'DATA') {
+                        if (msg.seq <= this.lastSeq) return;
+                        this.lastSeq = msg.seq;
+                        this.broadcastToTabs({
+                            type: 'SERVER_MESSAGE',
+                            payload: `[#${msg.seq}] ${msg.payload}`
+                        });
+                        return;
+                    }
+                } catch {
+                }
+
                 this.broadcastToTabs({
                     type: 'SERVER_MESSAGE',
                     payload: event.data
