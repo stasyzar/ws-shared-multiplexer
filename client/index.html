@@ -15,6 +15,13 @@
       <span class="tab-badge" id="tab-id-badge">Вкладка: невідомо</span>
     </header>
 
+    <nav class="mode-nav" aria-label="Вибір режиму">
+      <a class="mode-link" data-mode="shared-ports" href="?mode=shared-ports">SharedWorker (Ports)</a>
+      <a class="mode-link" data-mode="shared-broadcast" href="?mode=shared-broadcast">SharedWorker (Broadcast)</a>
+      <a class="mode-link" data-mode="leader" href="?mode=leader">Leader Election</a>
+      <a class="mode-link" data-mode="direct" href="?mode=direct">Direct (без мультиплексора)</a>
+    </nav>
+
     <section class="card">
       <h2>Поточний стан воркера</h2>
       <div class="status-grid">
@@ -37,7 +44,7 @@
       </div>
     </section>
 
-    <section class="card">
+    <section class="card" id="card-queue-sim">
       <h2>Тестування черги повідомлень (Message Queue)</h2>
       <p class="hint-text">
         1. Натисніть «Імітувати розрив» (сокет вимкнеться).<br>
@@ -51,7 +58,7 @@
       </div>
     </section>
 
-    <section class="card">
+    <section class="card" id="card-grace-sim">
       <h2>Тестування Grace Period (3 сек)</h2>
       <p class="hint-text">
         Симуляція від'єднання вкладки без закриття вікна.
@@ -119,14 +126,28 @@
     const mode = params.get('mode') || 'shared-ports';
     valMode.textContent = mode.toUpperCase();
 
+    const normalizedMode = mode === 'shared-leader' ? 'leader' : mode;
+    document.querySelectorAll('.mode-link').forEach((link) => {
+      if (link.dataset.mode === normalizedMode) {
+        link.classList.add('active');
+      }
+    });
+
+    if (mode === 'direct' || normalizedMode === 'leader') {
+      document.getElementById('card-queue-sim').style.display = 'none';
+      document.getElementById('card-grace-sim').style.display = 'none';
+    }
+
     function onMessage(msg) {
       addLog(`[Server]: ${msg}`, 'server');
     }
 
     function onStatus(msg) {
       const tabId = sessionStorage.getItem('tab_id');
-      if (tabId) {
+      if (tabId && normalizedMode !== 'leader') {
         tabIdBadge.textContent = `Tab: ${tabId}`;
+      } else if (mode === 'direct') {
+        tabIdBadge.textContent = 'Tab: direct';
       }
       switch (msg.type) {
         case 'ROLE_CHANGE':
@@ -164,9 +185,9 @@
     }
 
     if (mode === 'direct') {
-      window.client = initDirectMode(onMessage);
+      window.client = initDirectMode(onMessage, onStatus);
       addLog('Mode: DIRECT (isolated socket)', 'system');
-    } else if (mode === 'leader' || mode === 'shared-leader') {
+    } else if (normalizedMode === 'leader') {
       window.client = initLeaderMode(onMessage, onStatus);
       addLog('Mode: LEADER-ELECTION (Lock + BroadcastChannel fallback)', 'system');
     } else if (mode === 'shared-broadcast') {
