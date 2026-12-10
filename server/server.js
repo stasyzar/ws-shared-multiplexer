@@ -17,6 +17,15 @@ const messageHistory = [];
 
 app.use(express.static(path.join(__dirname, '../client')));
 
+app.get('/metrics', (req, res) => {
+    res.json({
+        activeSockets: wss.clients.size,
+        currentSeq: seq,
+        historySize: messageHistory.length,
+        memory: process.memoryUsage()
+    });
+});
+
 wss.on('connection', (socket) => {
     console.log(`[+] Client connected! Total active sockets: ${wss.clients.size}`);
 
@@ -71,7 +80,7 @@ wss.on('connection', (socket) => {
     });
 });
 
-const PORT = 3000;
+const PORT = process.env.PORT || 3000;
 server.listen(PORT, () => {
     console.log(`🚀 Server is running on http://localhost:${PORT}`);
 });

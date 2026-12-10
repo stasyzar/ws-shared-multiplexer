@@ -11,10 +11,12 @@ export function initLeaderMode(onMessageCallback, onStatusCallback = null) {
     let isLeader = false;
     let socket = null;
     let lastSeq = 0;
+    let lastStatusPayload = { state: 'DISCONNECTED', activeTabs: 0, queuedMessages: 0 };
 
     if (typeof onStatusCallback === 'function') {
         onStatusCallback({ type: 'ROLE_CHANGE', role: 'FOLLOWER', isLeader: false });
     }
+    channel.postMessage({ type: 'REQUEST_STATUS' });
 
     channel.onmessage = (event) => {
         const msg = event.data;
@@ -23,6 +25,8 @@ export function initLeaderMode(onMessageCallback, onStatusCallback = null) {
             if (socket && socket.readyState === WebSocket.OPEN) {
                 socket.send(msg.payload);
             }
+        } else if (isLeader && msg.type === 'REQUEST_STATUS') {
+            channel.postMessage({ type: 'STATUS_UPDATE', payload: lastStatusPayload });
         }
 
         if (!isLeader) {
@@ -51,9 +55,10 @@ export function initLeaderMode(onMessageCallback, onStatusCallback = null) {
         socket = new WebSocket(`ws://${location.host}`);
 
         socket.onopen = () => {
+            lastStatusPayload = { state: 'CONNECTED', activeTabs: 1, queuedMessages: 0 };
             const statusMsg = {
                 type: 'STATUS_UPDATE',
-                payload: { state: 'CONNECTED', activeTabs: 1, queuedMessages: 0 }
+                payload: lastStatusPayload
             };
             if (typeof onStatusCallback === 'function') onStatusCallback(statusMsg);
             channel.postMessage(statusMsg);
@@ -86,9 +91,10 @@ export function initLeaderMode(onMessageCallback, onStatusCallback = null) {
         };
 
         socket.onclose = () => {
+            lastStatusPayload = { state: 'DISCONNECTED', activeTabs: 0, queuedMessages: 0 };
             const statusMsg = {
                 type: 'STATUS_UPDATE',
-                payload: { state: 'DISCONNECTED', activeTabs: 0, queuedMessages: 0 }
+                payload: lastStatusPayload
             };
             if (typeof onStatusCallback === 'function') onStatusCallback(statusMsg);
             channel.postMessage(statusMsg);
