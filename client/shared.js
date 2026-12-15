@@ -1,5 +1,5 @@
 export function initSharedMode(onMessageCallback, onStatusCallback = null, strategy = 'ports') {
-    const worker = new SharedWorker('worker.js');
+    const worker = new SharedWorker('worker.js', { type: 'module' });
 
     let releaseTabLock = null;
     let tabId = sessionStorage.getItem('tab_id');
@@ -14,30 +14,24 @@ export function initSharedMode(onMessageCallback, onStatusCallback = null, strat
     const acquireTabLock = () => {
         if (!navigator.locks) {
             console.warn('[Tab] Web Locks API is not supported in this browser.');
-            return;
+            return Promise.resolve();
         }
         if (releaseTabLock) {
             releaseTabLock();
             releaseTabLock = null;
         }
 
-        navigator.locks.request(`tab-lock-${tabId}`, () => {
-            console.log(`[Tab] Lock tab-lock-${tabId} successfully acquired.`);
+        return new Promise((lockAcquired) => {
+            navigator.locks.request(`tab-lock-${tabId}`, () => {
+                console.log(`[Tab] Lock tab-lock-${tabId} successfully acquired.`);
+                lockAcquired();
 
-            return new Promise((resolve) => {
-                releaseTabLock = resolve;
-            })
-        })
-    }
-
-    const register = () => {
-        acquireTabLock();
-        worker.port.postMessage({
-            type: 'TAB_INIT',
-            payload: { tabId, connectedAt }
+                return new Promise((resolve) => {
+                    releaseTabLock = resolve;
+                });
+            });
         });
     };
-    register();
 
     const handleIncomingMessage = (msg) => {
         switch (msg.type) {
@@ -54,8 +48,9 @@ export function initSharedMode(onMessageCallback, onStatusCallback = null, strat
         }
     };
 
+    let channel = null;
     if (strategy === 'broadcast') {
-        const channel = new BroadcastChannel('ws-multiplexer-channel');
+        channel = new BroadcastChannel('ws-multiplexer-channel');
         channel.onmessage = (event) => handleIncomingMessage(event.data);
     } else {
         worker.port.onmessage = (event) => handleIncomingMessage(event.data);
@@ -63,10 +58,22 @@ export function initSharedMode(onMessageCallback, onStatusCallback = null, strat
 
     worker.port.start();
 
+    const register = async () => {
+        await acquireTabLock();
+        worker.port.postMessage({
+            type: 'TAB_INIT',
+            payload: { tabId, connectedAt }
+        });
+    };
+    register();
+
     window.addEventListener('beforeunload', () => {
         if (releaseTabLock) {
             releaseTabLock();
             releaseTabLock = null;
+        }
+        if (channel) {
+            channel.close();
         }
         worker.port.postMessage({ type: 'TAB_DISCONNECTED' });
     });

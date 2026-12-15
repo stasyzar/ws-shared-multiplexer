@@ -237,3 +237,31 @@ input[type="text"]:focus {
   font-size: 0.85rem;
   color: var(--text-muted);
 }
+
+.mode-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.mode-link {
+  text-decoration: none;
+  background-color: #1e293b;
+  color: var(--text-muted);
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  padding: 6px 12px;
+  font-size: 0.85rem;
+  font-weight: 500;
+}
+
+.mode-link:hover {
+  color: var(--text-main);
+  border-color: #64748b;
+}
+
+.mode-link.active {
+  background-color: var(--accent-blue);
+  border-color: var(--accent-blue);
+  color: var(--text-main);
+}
