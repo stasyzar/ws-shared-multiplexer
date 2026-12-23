@@ -6,7 +6,8 @@
   "scripts": {
     "start": "node server/server.js",
     "test": "vitest run",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "benchmark": "node benchmark/runner.js"
   },
   "keywords": [],
   "author": "",
