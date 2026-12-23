@@ -24,6 +24,7 @@ export class WebSocketMultiplexer {
         this.isPaused = false;
 
         this.lastSeq = 0;
+        this.hasConnectedOnce = false;
 
         this.broadcastChannel = new BroadcastChannel('ws-multiplexer-channel');
     }
@@ -39,9 +40,10 @@ export class WebSocketMultiplexer {
         })
     }
 
-    registerTab(port, { tabId, connectedAt } = {}) {
+    registerTab(port, { tabId, connectedAt, strategy = 'ports' } = {}) {
+        const normalizedStrategy = strategy === 'broadcast' ? 'broadcast' : 'ports';
         const wasInactive = this.ports.has(port) && !this.ports.get(port).active;
-        this.ports.set(port, { tabId, connectedAt, active: true });
+        this.ports.set(port, { tabId, connectedAt, active: true, strategy: normalizedStrategy });
 
         this.watchTabLock(port, tabId);
 
@@ -105,10 +107,11 @@ export class WebSocketMultiplexer {
                 this.reconnectAttempts = 0;
                 console.log('[Multiplexer] Physical WebSocket connected to server.');
                 this.broadcastStatus();
-                if (this.lastSeq > 0) {
+                if (this.hasConnectedOnce || this.lastSeq > 0) {
                     console.log(`[Multiplexer] Requesting missed messages after seq=${this.lastSeq}...`);
                     this.socket.send(JSON.stringify({ type: 'SYNC', lastSeq: this.lastSeq }));
                 }
+                this.hasConnectedOnce = true;
                 this.flushQueue();
             };
 
@@ -244,7 +247,14 @@ export class WebSocketMultiplexer {
     };
 
     broadcastToTabs(data) {
-        for (const port of this.ports.keys()) {
+        let hasBroadcastSubscriber = false;
+
+        for (const [port, info] of this.ports.entries()) {
+            if (info.strategy === 'broadcast') {
+                hasBroadcastSubscriber = true;
+                continue;
+            }
+
             try {
                 port.postMessage(data);
             } catch (err) {
@@ -252,7 +262,9 @@ export class WebSocketMultiplexer {
             }
         }
 
-        this.broadcastChannel.postMessage(data);
+        if (hasBroadcastSubscriber) {
+            this.broadcastChannel.postMessage(data);
+        }
     };
 
     broadcastStatus() {
