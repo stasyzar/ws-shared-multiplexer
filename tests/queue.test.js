@@ -64,4 +64,37 @@ describe('WebSocketMultiplexer: Черга повідомлень (Message Queue
 
         expect(multiplexer.messageQueue.length).toBe(0);
     });
+
+    it('при повторному підключенні надсилає SYNC навіть якщо lastSeq === 0', () => {
+        const sockets = [];
+        const originalWebSocket = globalThis.WebSocket;
+        globalThis.WebSocket = class MockWebSocket {
+            static OPEN = 1;
+            constructor() {
+                this.readyState = 1;
+                this.send = vi.fn();
+                this.close = vi.fn();
+                sockets.push(this);
+            }
+        };
+
+        try {
+            const syncMultiplexer = new WebSocketMultiplexer({ url: 'ws://localhost:3000' });
+            vi.spyOn(syncMultiplexer, 'watchTabLock').mockImplementation(() => {});
+
+            const port = { postMessage: vi.fn() };
+            syncMultiplexer.registerTab(port, { tabId: 'tab-sync' });
+
+            sockets[0].onopen();
+            expect(sockets[0].send).not.toHaveBeenCalled();
+
+            syncMultiplexer.handleTabMessage(port, { type: 'PAUSE_SOCKET' });
+            syncMultiplexer.handleTabMessage(port, { type: 'RESUME_SOCKET' });
+            sockets[1].onopen();
+
+            expect(sockets[1].send).toHaveBeenCalledWith(JSON.stringify({ type: 'SYNC', lastSeq: 0 }));
+        } finally {
+            globalThis.WebSocket = originalWebSocket;
+        }
+    });
 });
