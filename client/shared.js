@@ -62,7 +62,7 @@ export function initSharedMode(onMessageCallback, onStatusCallback = null, strat
         await acquireTabLock();
         worker.port.postMessage({
             type: 'TAB_INIT',
-            payload: { tabId, connectedAt }
+            payload: { tabId, connectedAt, strategy }
         });
     };
     register();

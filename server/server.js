@@ -12,12 +12,15 @@ const server = http.createServer(app);
 const wss = new WebSocketServer({ server });
 
 let seq = 0;
-const MAX_HISTORY = 100;
+const MAX_HISTORY = 150;
 const messageHistory = [];
 
 app.use(express.static(path.join(__dirname, '../client')));
 
 app.get('/metrics', (req, res) => {
+    if (req.query.gc === '1' && typeof global.gc === 'function') {
+        global.gc();
+    }
     res.json({
         activeSockets: wss.clients.size,
         currentSeq: seq,
